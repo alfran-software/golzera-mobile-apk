@@ -229,7 +229,13 @@ fun GolzeraApp(
                         )
                     }
                 }
-
+                "camera" -> {
+                    TelaCamera(
+                        onVoltar = {
+                            telaAtual = "inicio"
+                        }
+                    )
+                }
                 else -> {
                     TelaInicial(
                         latestVersion = latestVersion,
@@ -244,6 +250,10 @@ fun GolzeraApp(
                         onConfigurar = {
                             telaAtual = "config"
                         }
+                        onCamera = {
+                            telaAtual = "camera"
+                            }
+                        onCamera: () -> Unit
                     )
                 }
             }
@@ -360,7 +370,18 @@ private fun TelaInicial(
                         color = White
                     )
                 }
-
+                OutlinedButton(
+                    onClick = onCamera,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = "TESTAR CÂMERA",
+                        color = White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
