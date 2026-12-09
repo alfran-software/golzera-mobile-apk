@@ -9,31 +9,42 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private val ProNavy = Color(0xFF1D3152)
 private val ProOrange = Color(0xFFE86116)
 private val ProWhite = Color.White
 private val ProLightBlue = Color(0xFFBCCBD8)
 private val ProCard = Color(0xE62B4568)
+private val PenaltyGreen = Color(0xFF20C66B)
+private val PenaltyRed = Color(0xFFE04444)
+private val PenaltyGray = Color(0xFF78849C)
 
 @Composable
 fun TelaPlacar(
@@ -46,8 +57,9 @@ fun TelaPlacar(
     var golsCasa by remember { mutableIntStateOf(0) }
     var golsVisitante by remember { mutableIntStateOf(0) }
 
-    var penaltisCasa by remember { mutableIntStateOf(0) }
-    var penaltisVisitante by remember { mutableIntStateOf(0) }
+    // Cada item: true = gol, false = cobrança perdida
+    val penaltisCasa = remember { mutableStateListOf<Boolean>() }
+    val penaltisVisitante = remember { mutableStateListOf<Boolean>() }
 
     var segundos by remember { mutableIntStateOf(0) }
     var cronometroAtivo by remember { mutableStateOf(false) }
@@ -56,6 +68,11 @@ fun TelaPlacar(
     var modoPenaltis by remember { mutableStateOf(false) }
 
     var cameraFrontal by remember { mutableStateOf(false) }
+
+    // Posição e tamanho do placar
+    var deslocamentoX by remember { mutableFloatStateOf(0f) }
+    var deslocamentoY by remember { mutableFloatStateOf(0f) }
+    var tamanhoPlacar by remember { mutableFloatStateOf(1f) }
 
     var cameraPermission by remember {
         mutableStateOf(
@@ -134,10 +151,24 @@ fun TelaPlacar(
         }
     }
 
+    // Cronômetro
     LaunchedEffect(cronometroAtivo, modoPenaltis) {
         while (cronometroAtivo && !modoPenaltis) {
             delay(1000)
             segundos++
+        }
+    }
+
+    // Quando as duas equipes completarem cinco cobranças,
+    // mantém o resultado na tela por um instante e inicia novo ciclo.
+    LaunchedEffect(penaltisCasa.size, penaltisVisitante.size) {
+        if (
+            penaltisCasa.size == 5 &&
+            penaltisVisitante.size == 5
+        ) {
+            delay(1800)
+            penaltisCasa.clear()
+            penaltisVisitante.clear()
         }
     }
 
@@ -153,7 +184,7 @@ fun TelaPlacar(
             .background(Color.Black)
     ) {
 
-        // CÂMERA COMO FUNDO
+        // CÂMERA
         if (cameraPermission) {
             AndroidView(
                 factory = { ctx ->
@@ -165,40 +196,39 @@ fun TelaPlacar(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(ProNavy),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "CÂMERA NÃO AUTORIZADA",
-                    color = ProWhite,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(
-                    onClick = {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.CAMERA,
-                                Manifest.permission.RECORD_AUDIO
-                            )
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ProOrange
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "CÂMERA NÃO AUTORIZADA",
+                        color = ProWhite,
+                        fontWeight = FontWeight.Bold
                     )
-                ) {
-                    Text("AUTORIZAR CÂMERA")
+
+                    Button(
+                        onClick = {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.CAMERA,
+                                    Manifest.permission.RECORD_AUDIO
+                                )
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ProOrange
+                        )
+                    ) {
+                        Text("AUTORIZAR CÂMERA")
+                    }
                 }
             }
         }
 
-        // PLACAR E CONTROLES SOBRE A CÂMERA
+        // ÁREA DE PRODUÇÃO
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -207,114 +237,130 @@ fun TelaPlacar(
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
 
-            // PLACAR DA TRANSMISSÃO
-            Column(
+            // PLACAR ARRASTÁVEL
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        ProNavy.copy(alpha = 0.94f),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .wrapContentHeight()
             ) {
-
-                Text(
-                    text = partida.campeonato.ifBlank { "AMISTOSO" },
-                    color = ProLightBlue,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset {
+                            IntOffset(
+                                deslocamentoX.roundToInt(),
+                                deslocamentoY.roundToInt()
+                            )
+                        }
+                        .graphicsLayer {
+                            scaleX = tamanhoPlacar
+                            scaleY = tamanhoPlacar
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    deslocamentoX += dragAmount.x
+                                    deslocamentoY += dragAmount.y
+                                }
+                            )
+                        }
+                        .background(
+                            ProNavy.copy(alpha = 0.95f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
 
-                    ColunaEquipeTransmissao(
-                        nome = partida.timeCasa,
-                        cor = partida.corCasa,
-                        gols = golsCasa,
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = partida.campeonato.ifBlank { "AMISTOSO" },
+                        color = ProLightBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
                     )
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.widthIn(min = 280.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        if (modoPenaltis) {
-                            Text(
-                                text = "PÊNALTIS",
-                                color = ProOrange,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black
-                            )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                        ColunaEquipeTransmissao(
+                            nome = partida.timeCasa,
+                            cor = partida.corCasa,
+                            gols = golsCasa,
+                            modifier = Modifier.weight(1f)
+                        )
 
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
                             Text(
-                                text = "$penaltisCasa  -  $penaltisVisitante",
-                                color = ProWhite,
-                                fontSize = 25.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        } else {
-                            Text(
-                                text = golsCasa.toString() +
-                                    "  -  " +
-                                    golsVisitante.toString(),
+                                text = "$golsCasa  -  $golsVisitante",
                                 color = ProWhite,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Black
                             )
 
                             Text(
-                                text = periodo,
+                                text = if (modoPenaltis) {
+                                    "DISPUTA DE PÊNALTIS"
+                                } else {
+                                    periodo
+                                },
                                 color = ProOrange,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
                             )
 
-                            Text(
-                                text = "$minutosFormatados:$segundosFormatados",
-                                color = ProWhite,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (!modoPenaltis) {
+                                Text(
+                                    text = "$minutosFormatados:$segundosFormatados",
+                                    color = ProWhite,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
+
+                        ColunaEquipeTransmissao(
+                            nome = partida.timeVisitante,
+                            cor = partida.corVisitante,
+                            gols = golsVisitante,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
-                    ColunaEquipeTransmissao(
-                        nome = partida.timeVisitante,
-                        cor = partida.corVisitante,
-                        gols = golsVisitante,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                    // BOLINHAS DA DISPUTA
+                    if (modoPenaltis) {
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                if (modoPenaltis) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "DISPUTA DE PÊNALTIS",
-                        color = ProOrange,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            BolinhasPenaltis(penaltisCasa)
+
+                            BolinhasPenaltis(penaltisVisitante)
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // PAINEL DE COMANDOS
+            // PAINEL DE CONTROLES
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        ProNavy.copy(alpha = 0.96f),
+                        ProNavy.copy(alpha = 0.97f),
                         RoundedCornerShape(14.dp)
                     )
                     .padding(10.dp)
@@ -325,41 +371,71 @@ fun TelaPlacar(
                 if (modoPenaltis) {
 
                     Text(
-                        text = "CONTROLE DE PÊNALTIS",
+                        "DISPUTA DE PÊNALTIS",
                         color = ProOrange,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        "Registre cada cobrança como gol ou perdida.",
+                        color = ProLightBlue,
+                        fontSize = 10.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ControlePenaltis(
+                        ControleCobrancas(
                             nome = partida.timeCasa,
-                            quantidade = penaltisCasa,
-                            cor = partida.corCasa,
+                            quantidade = penaltisCasa.size,
                             modifier = Modifier.weight(1f),
-                            onAdicionar = {
-                                penaltisCasa++
+                            onGol = {
+                                registrarPenalti(
+                                    penaltisCasa,
+                                    true
+                                )
                             },
-                            onRemover = {
-                                if (penaltisCasa > 0) penaltisCasa--
+                            onPerdeu = {
+                                registrarPenalti(
+                                    penaltisCasa,
+                                    false
+                                )
+                            },
+                            onDesfazer = {
+                                if (penaltisCasa.isNotEmpty()) {
+                                    penaltisCasa.removeAt(
+                                        penaltisCasa.lastIndex
+                                    )
+                                }
                             }
                         )
 
-                        ControlePenaltis(
+                        ControleCobrancas(
                             nome = partida.timeVisitante,
-                            quantidade = penaltisVisitante,
-                            cor = partida.corVisitante,
+                            quantidade = penaltisVisitante.size,
                             modifier = Modifier.weight(1f),
-                            onAdicionar = {
-                                penaltisVisitante++
+                            onGol = {
+                                registrarPenalti(
+                                    penaltisVisitante,
+                                    true
+                                )
                             },
-                            onRemover = {
-                                if (penaltisVisitante > 0) penaltisVisitante--
+                            onPerdeu = {
+                                registrarPenalti(
+                                    penaltisVisitante,
+                                    false
+                                )
+                            },
+                            onDesfazer = {
+                                if (penaltisVisitante.isNotEmpty()) {
+                                    penaltisVisitante.removeAt(
+                                        penaltisVisitante.lastIndex
+                                    )
+                                }
                             }
                         )
                     }
@@ -381,7 +457,7 @@ fun TelaPlacar(
                 } else {
 
                     Text(
-                        text = "CONTROLE DO PLACAR",
+                        "CONTROLE DO PLACAR",
                         color = ProOrange,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black
@@ -389,7 +465,7 @@ fun TelaPlacar(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // ADICIONAR E REMOVER GOLS
+                    // GOLS
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -445,7 +521,7 @@ fun TelaPlacar(
                             },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("ZERAR", color = ProWhite)
+                            Text("ZERAR TEMPO", color = ProWhite)
                         }
                     }
 
@@ -453,7 +529,7 @@ fun TelaPlacar(
 
                     // PERÍODOS
                     Text(
-                        text = "PERÍODO DA PARTIDA",
+                        "PERÍODO DA PARTIDA",
                         color = ProLightBlue,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -473,7 +549,6 @@ fun TelaPlacar(
                             "ACRÉSCIMOS",
                             "PRORROGAÇÃO"
                         ).forEach { opcao ->
-
                             Button(
                                 onClick = {
                                     periodo = opcao
@@ -493,7 +568,7 @@ fun TelaPlacar(
                                 )
                             ) {
                                 Text(
-                                    text = opcao,
+                                    opcao,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -511,20 +586,65 @@ fun TelaPlacar(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
+                            .height(44.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF7A3E91)
                         )
                     ) {
                         Text(
-                            "ENTRAR NO MODO PÊNALTIS",
+                            "INICIAR DISPUTA DE PÊNALTIS",
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // CÂMERA
+                    // TAMANHO DO PLACAR
+                    Text(
+                        "TAMANHO DO PLACAR",
+                        color = ProLightBlue,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                tamanhoPlacar =
+                                    (tamanhoPlacar - 0.1f).coerceAtLeast(0.6f)
+                            }
+                        ) {
+                            Text("−", color = ProWhite, fontSize = 20.sp)
+                        }
+
+                        Text(
+                            "${(tamanhoPlacar * 100).roundToInt()}%",
+                            color = ProWhite,
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                tamanhoPlacar =
+                                    (tamanhoPlacar + 0.1f).coerceAtMost(1.8f)
+                            }
+                        ) {
+                            Text("+", color = ProWhite, fontSize = 20.sp)
+                        }
+                    }
+
+                    Text(
+                        "Para mover, pressione e segure o placar.",
+                        color = ProLightBlue,
+                        fontSize = 9.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     OutlinedButton(
                         onClick = {
                             cameraFrontal = !cameraFrontal
@@ -542,27 +662,24 @@ fun TelaPlacar(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
                     OutlinedButton(
                         onClick = {
                             cronometroAtivo = false
                             segundos = 0
                             golsCasa = 0
                             golsVisitante = 0
-                            penaltisCasa = 0
-                            penaltisVisitante = 0
+                            penaltisCasa.clear()
+                            penaltisVisitante.clear()
                             periodo = "1º TEMPO"
+                            modoPenaltis = false
+                            tamanhoPlacar = 1f
+                            deslocamentoX = 0f
+                            deslocamentoY = 0f
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            "ZERAR PARTIDA",
-                            color = ProLightBlue
-                        )
+                        Text("ZERAR PARTIDA", color = ProLightBlue)
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
 
                     TextButton(
                         onClick = {
@@ -578,6 +695,39 @@ fun TelaPlacar(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun registrarPenalti(
+    lista: SnapshotStateList<Boolean>,
+    convertido: Boolean
+) {
+    if (lista.size < 5) {
+        lista.add(convertido)
+    }
+}
+
+@Composable
+private fun BolinhasPenaltis(
+    cobrancas: List<Boolean>
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(5) { indice ->
+            val cor = when {
+                indice >= cobrancas.size -> PenaltyGray
+                cobrancas[indice] -> PenaltyGreen
+                else -> PenaltyRed
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(13.dp)
+                    .background(cor, CircleShape)
+            )
         }
     }
 }
@@ -628,15 +778,12 @@ private fun ControleGols(
 ) {
     Column(
         modifier = modifier
-            .background(
-                ProCard,
-                RoundedCornerShape(10.dp)
-            )
+            .background(ProCard, RoundedCornerShape(10.dp))
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = nome,
+            nome,
             color = ProWhite,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -646,9 +793,7 @@ private fun ControleGols(
 
         Spacer(modifier = Modifier.height(5.dp))
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(
                 onClick = onMenos,
                 modifier = Modifier.weight(1f),
@@ -675,33 +820,22 @@ private fun ControleGols(
 }
 
 @Composable
-private fun ControlePenaltis(
+private fun ControleCobrancas(
     nome: String,
     quantidade: Int,
-    cor: Color,
     modifier: Modifier = Modifier,
-    onAdicionar: () -> Unit,
-    onRemover: () -> Unit
+    onGol: () -> Unit,
+    onPerdeu: () -> Unit,
+    onDesfazer: () -> Unit
 ) {
     Column(
         modifier = modifier
-            .background(
-                ProCard,
-                RoundedCornerShape(10.dp)
-            )
-            .padding(8.dp),
+            .background(ProCard, RoundedCornerShape(10.dp))
+            .padding(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(cor, RoundedCornerShape(3.dp))
-        )
-
-        Spacer(modifier = Modifier.height(5.dp))
-
         Text(
-            text = nome,
+            nome,
             color = ProWhite,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -710,36 +844,44 @@ private fun ControlePenaltis(
         )
 
         Text(
-            text = quantidade.toString(),
-            color = ProWhite,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Black
+            "$quantidade / 5 cobranças",
+            color = ProLightBlue,
+            fontSize = 10.sp
         )
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Button(
-                onClick = onRemover,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF78849C)
-                )
-            ) {
-                Text("−", fontSize = 22.sp)
-            }
+        Spacer(modifier = Modifier.height(6.dp))
 
-            Button(
-                onClick = onAdicionar,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ProOrange
-                )
-            ) {
-                Text("+", fontSize = 22.sp)
-            }
+        Button(
+            onClick = onGol,
+            enabled = quantidade < 5,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PenaltyGreen
+            )
+        ) {
+            Text("GOL", fontWeight = FontWeight.Bold)
+        }
+
+        Button(
+            onClick = onPerdeu,
+            enabled = quantidade < 5,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PenaltyRed
+            )
+        ) {
+            Text("PERDEU", fontWeight = FontWeight.Bold)
+        }
+
+        TextButton(
+            onClick = onDesfazer,
+            enabled = quantidade > 0
+        ) {
+            Text(
+                "DESFAZER",
+                color = ProLightBlue,
+                fontSize = 10.sp
+            )
         }
     }
 }
