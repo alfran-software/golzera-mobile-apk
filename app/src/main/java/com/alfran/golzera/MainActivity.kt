@@ -1,6 +1,9 @@
 package com.alfran.golzera
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -17,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -29,6 +34,18 @@ class MainActivity : ComponentActivity() {
     private val checkFinishedState =
         mutableStateOf(false)
 
+    private val isDownloadingState =
+        mutableStateOf(false)
+
+    private val downloadProgressState =
+        mutableIntStateOf(0)
+
+    private val downloadedApkState =
+        mutableStateOf<File?>(null)
+
+    private val downloadErrorState =
+        mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -36,10 +53,20 @@ class MainActivity : ComponentActivity() {
             GolzeraApp(
                 latestVersion = latestVersionState.value,
                 isChecking = isCheckingState.value,
-                checkFinished = checkFinishedState.value
+                checkFinished = checkFinishedState.value,
+                isDownloading = isDownloadingState.value,
+                downloadProgress = downloadProgressState.intValue,
+                downloadedApk = downloadedApkState.value,
+                downloadError = downloadErrorState.value,
+                onDownload = { downloadUpdate() },
+                onInstall = { installUpdate() }
             )
         }
 
+        checkForUpdates()
+    }
+
+    private fun checkForUpdates() {
         Thread {
             val result = UpdateChecker.checkLatestVersion()
 
@@ -56,6 +83,97 @@ class MainActivity : ComponentActivity() {
             }
         }.start()
     }
+
+    private fun downloadUpdate() {
+        val version = latestVersionState.value ?: return
+
+        if (isDownloadingState.value) return
+
+        isDownloadingState.value = true
+        downloadProgressState.intValue = 0
+        downloadErrorState.value = null
+        downloadedApkState.value = null
+
+        Thread {
+            try {
+                val updateDirectory = File(cacheDir, "updates")
+
+                val apkFile = File(
+                    updateDirectory,
+                    "golzera-update-${version.version}.apk"
+                )
+
+                val result = UpdateChecker.downloadApk(
+                    apkUrl = version.apkUrl,
+                    destination = apkFile
+                ) { progress ->
+                    runOnUiThread {
+                        downloadProgressState.intValue = progress
+                    }
+                }
+
+                runOnUiThread {
+                    downloadedApkState.value = result
+                    isDownloadingState.value = false
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    isDownloadingState.value = false
+                    downloadErrorState.value =
+                        e.message ?: "Não foi possível baixar a atualização."
+                }
+            }
+        }.start()
+    }
+
+    private fun installUpdate() {
+        val apkFile = downloadedApkState.value
+
+        if (apkFile == null || !apkFile.exists()) {
+            downloadErrorState.value =
+                "O arquivo de atualização não foi encontrado. Baixe novamente."
+            return
+        }
+
+        try {
+            if (!packageManager.canRequestPackageInstalls()) {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+
+                startActivity(settingsIntent)
+
+                downloadErrorState.value =
+                    "Autorize a instalação de aplicativos desta fonte nas configurações e volte para instalar."
+
+                return
+            }
+
+            val apkUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.provider",
+                apkFile
+            )
+
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(
+                    apkUri,
+                    "application/vnd.android.package-archive"
+                )
+
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+            startActivity(installIntent)
+
+        } catch (e: Exception) {
+            downloadErrorState.value =
+                e.message ?: "Não foi possível abrir o instalador."
+        }
+    }
 }
 
 private val Navy = Color(0xFF1D3152)
@@ -69,7 +187,13 @@ private val White = Color(0xFFFFFFFF)
 fun GolzeraApp(
     latestVersion: MobileVersion?,
     isChecking: Boolean,
-    checkFinished: Boolean
+    checkFinished: Boolean,
+    isDownloading: Boolean,
+    downloadProgress: Int,
+    downloadedApk: File?,
+    downloadError: String?,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit
 ) {
     var showComingSoon by remember { mutableStateOf(false) }
 
@@ -87,8 +211,6 @@ fun GolzeraApp(
             ) {
 
                 Spacer(modifier = Modifier.height(20.dp))
-
-                // IDENTIDADE DO APLICATIVO
 
                 Text(
                     text = "GOLZERA",
@@ -116,8 +238,6 @@ fun GolzeraApp(
                 )
 
                 Spacer(modifier = Modifier.height(38.dp))
-
-                // ÁREA PRINCIPAL
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -194,8 +314,6 @@ fun GolzeraApp(
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-
-                // ATUALIZAÇÕES
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -279,13 +397,93 @@ fun GolzeraApp(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
 
-                                Text(
-                                    text = "Download da atualização em desenvolvimento.",
-                                    color = LightBlue,
-                                    fontSize = 11.sp
-                                )
+                                when {
+                                    isDownloading -> {
+                                        Text(
+                                            text = "BAIXANDO ATUALIZAÇÃO: $downloadProgress%",
+                                            color = White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+
+                                        Spacer(modifier = Modifier.height(10.dp))
+
+                                        LinearProgressIndicator(
+                                            progress = downloadProgress / 100f,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(8.dp),
+                                            color = Orange,
+                                            trackColor = NavyLight
+                                        )
+                                    }
+
+                                    downloadedApk != null -> {
+                                        Text(
+                                            text = "DOWNLOAD CONCLUÍDO!",
+                                            color = Orange,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+
+                                        Spacer(modifier = Modifier.height(10.dp))
+
+                                        Button(
+                                            onClick = onInstall,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Orange
+                                            )
+                                        ) {
+                                            Text(
+                                                text = "INSTALAR ATUALIZAÇÃO",
+                                                color = White,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        Button(
+                                            onClick = onDownload,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Orange
+                                            )
+                                        ) {
+                                            Text(
+                                                text = "BAIXAR ATUALIZAÇÃO",
+                                                color = White,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (downloadError != null) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Text(
+                                        text = downloadError,
+                                        color = Orange,
+                                        fontSize = 11.sp
+                                    )
+
+                                    if (downloadedApk != null) {
+                                        TextButton(onClick = onInstall) {
+                                            Text(
+                                                text = "TENTAR INSTALAR NOVAMENTE",
+                                                color = White
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             checkFinished -> {
@@ -309,8 +507,6 @@ fun GolzeraApp(
                 }
 
                 Spacer(modifier = Modifier.height(35.dp))
-
-                // RODAPÉ
 
                 Box(
                     modifier = Modifier
