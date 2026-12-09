@@ -219,11 +219,11 @@ fun GolzeraApp(
 
                 "partida" -> {
                     val partida = partidaAtual
-
                     if (partida != null) {
-                        TelaResumoPartida(
+                        TelaPlacar(
                             partida = partida,
-                            onVoltar = {
+                            onEncerrar = {
+                                partidaAtual = null
                                 telaAtual = "inicio"
                             }
                         )
