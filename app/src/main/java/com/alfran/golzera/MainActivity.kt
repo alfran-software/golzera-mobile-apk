@@ -28,23 +28,12 @@ class MainActivity : ComponentActivity() {
     private val latestVersionState =
         mutableStateOf<MobileVersion?>(null)
 
-    private val isCheckingState =
-        mutableStateOf(true)
-
-    private val checkFinishedState =
-        mutableStateOf(false)
-
-    private val isDownloadingState =
-        mutableStateOf(false)
-
-    private val downloadProgressState =
-        mutableIntStateOf(0)
-
-    private val downloadedApkState =
-        mutableStateOf<File?>(null)
-
-    private val downloadErrorState =
-        mutableStateOf<String?>(null)
+    private val isCheckingState = mutableStateOf(true)
+    private val checkFinishedState = mutableStateOf(false)
+    private val isDownloadingState = mutableStateOf(false)
+    private val downloadProgressState = mutableIntStateOf(0)
+    private val downloadedApkState = mutableStateOf<File?>(null)
+    private val downloadErrorState = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,7 +151,6 @@ class MainActivity : ComponentActivity() {
                     apkUri,
                     "application/vnd.android.package-archive"
                 )
-
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -219,6 +207,7 @@ fun GolzeraApp(
 
                 "partida" -> {
                     val partida = partidaAtual
+
                     if (partida != null) {
                         TelaPlacar(
                             partida = partida,
@@ -229,6 +218,7 @@ fun GolzeraApp(
                         )
                     }
                 }
+
                 "camera" -> {
                     TelaCamera(
                         onVoltar = {
@@ -236,6 +226,7 @@ fun GolzeraApp(
                         }
                     )
                 }
+
                 else -> {
                     TelaInicial(
                         latestVersion = latestVersion,
@@ -249,11 +240,10 @@ fun GolzeraApp(
                         onInstall = onInstall,
                         onConfigurar = {
                             telaAtual = "config"
-                        }
+                        },
                         onCamera = {
                             telaAtual = "camera"
-                            }
-                        onCamera: () -> Unit
+                        }
                     )
                 }
             }
@@ -272,7 +262,8 @@ private fun TelaInicial(
     downloadError: String?,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
-    onConfigurar: () -> Unit
+    onConfigurar: () -> Unit,
+    onCamera: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -370,6 +361,9 @@ private fun TelaInicial(
                         color = White
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 OutlinedButton(
                     onClick = onCamera,
                     modifier = Modifier
@@ -382,6 +376,7 @@ private fun TelaInicial(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
@@ -620,126 +615,5 @@ private fun TelaInicial(
         )
 
         Spacer(modifier = Modifier.height(20.dp))
-    }
-}
-
-@Composable
-fun TelaResumoPartida(
-    partida: PartidaConfig,
-    onVoltar: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Navy
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-
-            Text(
-                text = "PARTIDA CONFIGURADA",
-                color = Orange,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = partida.campeonato.ifBlank {
-                    "AMISTOSO"
-                },
-                color = LightBlue,
-                fontSize = 14.sp
-            )
-
-            Spacer(modifier = Modifier.height(35.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .background(
-                                partida.corCasa,
-                                RoundedCornerShape(10.dp)
-                            )
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = partida.timeCasa,
-                        color = White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Text(
-                    text = "VS",
-                    color = Orange,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .background(
-                                partida.corVisitante,
-                                RoundedCornerShape(10.dp)
-                            )
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = partida.timeVisitante,
-                        color = White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(40.dp))
-
-            Text(
-                text = "PRÓXIMA ETAPA: CONTROLES DO PLACAR",
-                color = LightBlue,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(30.dp))
-
-            Button(
-                onClick = onVoltar,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Orange
-                )
-            ) {
-                Text(
-                    text = "VOLTAR AO INÍCIO",
-                    color = White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
     }
 }
