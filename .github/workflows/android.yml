@@ -31,7 +31,7 @@ jobs:
           gradle-version: 8.11.1
 
       - name: Compilar aplicativo
-        run: gradle :app:processDebugMainManifest --stacktrace --info
+        run: gradle assembleDebug --stacktrace
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
