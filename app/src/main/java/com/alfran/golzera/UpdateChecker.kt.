@@ -78,4 +78,14 @@ object UpdateChecker {
             connection?.disconnect()
         }
     }
+
+
+    fun hasUpdate(latestVersion: MobileVersion): Boolean {
+        return latestVersion.versionCode > BuildConfig.VERSION_CODE
+    }
+
+    fun isUpdateMandatory(latestVersion: MobileVersion): Boolean {
+        return hasUpdate(latestVersion) && latestVersion.forceUpdate
+    }
+
 }
