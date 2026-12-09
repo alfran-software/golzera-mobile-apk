@@ -17,18 +17,23 @@ import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
 
-    private var latestVersion by mutableStateOf<MobileVersion?>(null)
-    private var isChecking by mutableStateOf(true)
-    private var checkFinished by mutableStateOf(false)
+    private val latestVersionState =
+        mutableStateOf<MobileVersion?>(null)
+
+    private val isCheckingState =
+        mutableStateOf(true)
+
+    private val checkFinishedState =
+        mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             GolzeraApp(
-                latestVersion = latestVersion,
-                isChecking = isChecking,
-                checkFinished = checkFinished
+                latestVersion = latestVersionState.value,
+                isChecking = isCheckingState.value,
+                checkFinished = checkFinishedState.value
             )
         }
 
@@ -36,16 +41,15 @@ class MainActivity : ComponentActivity() {
             val result = UpdateChecker.checkLatestVersion()
 
             runOnUiThread {
-                latestVersion = if (
-                    result != null && UpdateChecker.hasUpdate(result)
-                ) {
-                    result
-                } else {
-                    null
-                }
+                latestVersionState.value =
+                    if (result != null && UpdateChecker.hasUpdate(result)) {
+                        result
+                    } else {
+                        null
+                    }
 
-                isChecking = false
-                checkFinished = true
+                isCheckingState.value = false
+                checkFinishedState.value = true
             }
         }.start()
     }
@@ -61,14 +65,11 @@ fun GolzeraApp(
     isChecking: Boolean,
     checkFinished: Boolean
 ) {
-
     MaterialTheme {
-
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Navy
         ) {
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -76,7 +77,6 @@ fun GolzeraApp(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-
                 Text(
                     text = "GOLZERA",
                     fontSize = 42.sp,
@@ -206,7 +206,6 @@ fun GolzeraApp(
                         .fillMaxWidth()
                         .height(55.dp)
                 ) {
-
                     Text(
                         text = "EM BREVE",
                         fontWeight = FontWeight.Bold,
