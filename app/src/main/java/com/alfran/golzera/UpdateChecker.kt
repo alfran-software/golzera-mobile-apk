@@ -2,6 +2,8 @@
 package com.alfran.golzera
 
 import org.json.JSONArray
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -79,7 +81,6 @@ object UpdateChecker {
         }
     }
 
-
     fun hasUpdate(latestVersion: MobileVersion): Boolean {
         return latestVersion.versionCode > BuildConfig.VERSION_CODE
     }
@@ -88,4 +89,90 @@ object UpdateChecker {
         return hasUpdate(latestVersion) && latestVersion.forceUpdate
     }
 
+    fun downloadApk(
+        apkUrl: String,
+        destination: File,
+        onProgress: (Int) -> Unit
+    ): File {
+
+        var connection: HttpURLConnection? = null
+
+        try {
+            require(apkUrl.startsWith("https://")) {
+                "A URL de download precisa utilizar HTTPS."
+            }
+
+            connection = URL(apkUrl).openConnection()
+                as HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
+            connection.instanceFollowRedirects = true
+
+            val responseCode = connection.responseCode
+
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw Exception("Erro no servidor. Código: $responseCode")
+            }
+
+            val totalBytes = connection.contentLengthLong
+            var downloadedBytes = 0L
+
+            destination.parentFile?.mkdirs()
+
+            connection.inputStream.use { input ->
+                FileOutputStream(destination).use { output ->
+
+                    val buffer = ByteArray(8192)
+                    var bytesRead: Int
+
+                    while (input.read(buffer).also {
+                            bytesRead = it
+                        } != -1) {
+
+                        output.write(buffer, 0, bytesRead)
+                        downloadedBytes += bytesRead
+
+                        if (totalBytes > 0) {
+                            val progress =
+                                ((downloadedBytes * 100) / totalBytes)
+                                    .toInt()
+                                    .coerceIn(0, 100)
+
+                            onProgress(progress)
+                        }
+                    }
+
+                    output.flush()
+                }
+            }
+
+            if (!destination.exists() || destination.length() < 4) {
+                throw Exception("O arquivo baixado está vazio ou incompleto.")
+            }
+
+            val validZip = destination.inputStream().use { input ->
+                val first = input.read()
+                val second = input.read()
+
+                first == 0x50 && second == 0x4B
+            }
+
+            if (!validZip) {
+                throw Exception("O arquivo recebido não parece ser um APK válido.")
+            }
+
+            onProgress(100)
+
+            return destination
+
+        } catch (e: Exception) {
+            destination.delete()
+            throw e
+
+        } finally {
+            connection?.disconnect()
+        }
+    }
 }
