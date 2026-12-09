@@ -1,4 +1,3 @@
-
 package com.alfran.golzera
 
 import android.os.Bundle
