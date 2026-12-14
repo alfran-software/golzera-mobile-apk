@@ -87,6 +87,12 @@ fun TelaPlacar(
     var gravando by remember { mutableStateOf(false) }
     var mensagemGravacao by remember { mutableStateOf("") }
     var mostrarFacebookLive by remember { mutableStateOf(false) }
+    var mostrarFacebookStreaming by remember { mutableStateOf(false) }
+    val preferenciasFacebook = remember { context.getSharedPreferences("facebook_live", android.content.Context.MODE_PRIVATE) }
+    var facebookUrl by remember { mutableStateOf(preferenciasFacebook.getString("url", "rtmps://live-api-s.facebook.com:443/rtmp/") ?: "rtmps://live-api-s.facebook.com:443/rtmp/") }
+    var facebookKey by remember { mutableStateOf(preferenciasFacebook.getString("key", "") ?: "") }
+    var facebookConfigurado by remember { mutableStateOf(facebookKey.isNotBlank()) }
+    var transmitindoFacebook by remember { mutableStateOf(false) }
 
     var cameraPermission by remember {
         mutableStateOf(
@@ -484,12 +490,27 @@ fun TelaPlacar(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Button(
-                            onClick = { mostrarFacebookLive = true },
+                            onClick = {
+                                when {
+                                    transmitindoFacebook -> { /* O painel de transmissão contém o comando de encerramento. */ }
+                                    facebookConfigurado -> mostrarFacebookStreaming = true
+                                    else -> mostrarFacebookLive = true
+                                }
+                            },
                             enabled = cameraPermission && audioPermission && !gravando,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (transmitindoFacebook) Color(0xFFB83232) else Color(0xFF1877F2)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("TRANSMITIR AO VIVO NO FACEBOOK", fontWeight = FontWeight.Bold)
+                            Text(
+                                when {
+                                    transmitindoFacebook -> "ENCERRAR TRANSMISSÃO"
+                                    facebookConfigurado -> "INICIAR TRANSMISSÃO"
+                                    else -> "TRANSMITIR AO VIVO NO FACEBOOK"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
@@ -902,11 +923,36 @@ fun TelaPlacar(
 
     if (mostrarFacebookLive) {
         FacebookLiveDialog(
-            estado = estadoPlacarAtual,
-            controllerCameraLocal = controller,
-            lifecycleOwner = lifecycleOwner,
+            initialUrl = facebookUrl,
+            initialKey = facebookKey,
+            onSave = { url, key ->
+                facebookUrl = url
+                facebookKey = key
+                facebookConfigurado = true
+                preferenciasFacebook.edit().putString("url", url).putString("key", key).apply()
+                mostrarFacebookLive = false
+            },
             onDismiss = { mostrarFacebookLive = false }
         )
+    }
+
+    if (mostrarFacebookStreaming) {
+        FacebookStreamingDialog(
+            estado = estadoPlacarAtual,
+            serverUrl = facebookUrl,
+            streamKey = facebookKey,
+            controllerCameraLocal = controller,
+            lifecycleOwner = lifecycleOwner,
+            motorGravacao = motorGravacao,
+            onDismiss = {
+                mostrarFacebookStreaming = false
+                transmitindoFacebook = false
+                facebookConfigurado = false
+                facebookKey = ""
+                preferenciasFacebook.edit().remove("key").apply()
+            }
+        )
+        SideEffect { transmitindoFacebook = true }
     }
 }
 

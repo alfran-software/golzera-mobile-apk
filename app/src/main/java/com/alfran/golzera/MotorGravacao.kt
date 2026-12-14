@@ -88,6 +88,48 @@ class MotorGravacao(
 
     fun estaGravando(): Boolean = gravacaoAtiva.get()
 
+    /**
+     * Gera a textura do placar para RTMP usando o MESMO desenho e a mesma
+     * geometria do OverlayEffect usado na gravação local.
+     */
+    fun criarBitmapOverlay(estado: EstadoPlacar, videoLargura: Int, videoAltura: Int): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            videoLargura.coerceAtLeast(1),
+            videoAltura.coerceAtLeast(1),
+            android.graphics.Bitmap.Config.ARGB_8888
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val preview = geometriaPreview.get()
+        val previewLargura = preview.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val previewAltura = preview.height.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val pixelsTelaPorPixelVideo = max(
+            previewLargura / videoLargura.toFloat(),
+            previewAltura / videoAltura.toFloat()
+        ).coerceAtLeast(0.0001f)
+        val densidade = context.resources.displayMetrics.density
+        val escalaPlacar = estado.tamanhoPlacar.coerceIn(0.5f, 2f)
+        val largura = 310f * densidade * escalaPlacar / pixelsTelaPorPixelVideo
+        val altura = 104f * densidade * escalaPlacar / pixelsTelaPorPixelVideo
+        val centroX = videoLargura / 2f + estado.deslocamentoX / pixelsTelaPorPixelVideo
+        val topoNaTela = preview.topInsetPx + 8f * densidade + estado.deslocamentoY
+        val centroYNaTela = topoNaTela + (104f * densidade * escalaPlacar) / 2f
+        val centroY = videoAltura / 2f +
+            (centroYNaTela - previewAltura / 2f) / pixelsTelaPorPixelVideo
+
+        desenharPlacarNoCanvas(
+            canvas = canvas,
+            centroX = centroX,
+            centroY = centroY,
+            largura = largura,
+            altura = altura,
+            estado = estado,
+            escala = densidade * escalaPlacar / pixelsTelaPorPixelVideo
+        )
+        return bitmap
+    }
+
     fun iniciar(
         aoIniciar: () -> Unit,
         aoFinalizar: (String?) -> Unit

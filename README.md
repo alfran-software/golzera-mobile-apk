@@ -31,3 +31,8 @@ Dependências externas são resolvidas pelo Maven Central, Google Maven e JitPac
 
 - Corrigido o pacote do `TextFilterRender` para `com.pedro.encoder.input.gl.render.filters.object`, conforme a organização dos filtros de objetos do RootEncoder 2.8.2.
 - Mantida a implementação do placar sobreposto no fluxo OpenGL da transmissão.
+
+
+## Facebook Live (1.0.9)
+
+O fluxo foi separado em duas etapas: configurar URL/chave e tocar em **Pronto**; depois, na tela da câmera, tocar em **Iniciar transmissão**. Durante a transmissão, o painel oferece **Encerrar transmissão**. A sobreposição RTMP é gerada pelo mesmo método de desenho e pela mesma geometria do `MotorGravacao`, em vez de usar um filtro de texto independente.
