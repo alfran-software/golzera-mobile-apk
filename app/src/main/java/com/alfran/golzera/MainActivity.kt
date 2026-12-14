@@ -1,3 +1,4 @@
+
 package com.alfran.golzera
 
 import android.content.Intent
@@ -186,6 +187,12 @@ fun GolzeraApp(
     var telaAtual by remember { mutableStateOf("inicio") }
     var partidaAtual by remember { mutableStateOf<PartidaConfig?>(null) }
 
+    // Guarda o estado atualizado do placar para a futura integração
+    // com o renderizador e o gravador de vídeo.
+    var estadoPlacarAtual by remember {
+        mutableStateOf(EstadoPlacar())
+    }
+
     MaterialTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -197,6 +204,13 @@ fun GolzeraApp(
                     TelaConfiguracaoPartida(
                         onIniciar = { partida ->
                             partidaAtual = partida
+                            estadoPlacarAtual = EstadoPlacar(
+                                campeonato = partida.campeonato,
+                                timeCasa = partida.timeCasa,
+                                timeVisitante = partida.timeVisitante,
+                                corCasa = partida.corCasa,
+                                corVisitante = partida.corVisitante
+                            )
                             telaAtual = "partida"
                         },
                         onVoltar = {
@@ -213,7 +227,11 @@ fun GolzeraApp(
                             partida = partida,
                             onEncerrar = {
                                 partidaAtual = null
+                                estadoPlacarAtual = EstadoPlacar()
                                 telaAtual = "inicio"
+                            },
+                            onEstadoPlacarAtualizado = { novoEstado ->
+                                estadoPlacarAtual = novoEstado
                             }
                         )
                     }
