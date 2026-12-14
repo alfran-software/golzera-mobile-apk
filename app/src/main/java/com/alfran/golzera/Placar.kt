@@ -1,3 +1,4 @@
+
 package com.alfran.golzera
 
 import android.Manifest
@@ -50,7 +51,8 @@ private val PenaltyGray = Color(0xFF78849C)
 @Composable
 fun TelaPlacar(
     partida: PartidaConfig,
-    onEncerrar: () -> Unit
+    onEncerrar: () -> Unit,
+    onEstadoPlacarAtualizado: (EstadoPlacar) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -181,6 +183,31 @@ fun TelaPlacar(
 
     val segundosFormatados =
         (segundos % 60).toString().padStart(2, '0')
+
+    // ENVIA O ESTADO ATUAL DO PLACAR PARA O RENDERIZADOR.
+    // O painel de controles não faz parte desses dados.
+    SideEffect {
+        onEstadoPlacarAtualizado(
+            EstadoPlacar(
+                campeonato = partida.campeonato,
+                timeCasa = partida.timeCasa,
+                timeVisitante = partida.timeVisitante,
+                corCasa = partida.corCasa,
+                corVisitante = partida.corVisitante,
+                golsCasa = golsCasa,
+                golsVisitante = golsVisitante,
+                periodo = periodo,
+                segundos = segundos,
+                modoPenaltis = modoPenaltis,
+                penaltisCasa = penaltisCasa.toList(),
+                penaltisVisitante = penaltisVisitante.toList(),
+                deslocamentoX = deslocamentoX,
+                deslocamentoY = deslocamentoY,
+                tamanhoPlacar = tamanhoPlacar,
+                transparencia = 0.95f
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -418,309 +445,309 @@ fun TelaPlacar(
                         }
                     }
 
-                if (modoPenaltis) {
-                    Text(
-                        "DISPUTA DE PÊNALTIS",
-                        color = ProOrange,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Text(
-                        "Registre cada cobrança como gol ou perdida.",
-                        color = ProLightBlue,
-                        fontSize = 10.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ControleCobrancas(
-                            nome = partida.timeCasa,
-                            quantidade = penaltisCasa.size,
-                            modifier = Modifier.weight(1f),
-                            onGol = { registrarPenalti(penaltisCasa, true) },
-                            onPerdeu = { registrarPenalti(penaltisCasa, false) },
-                            onDesfazer = {
-                                if (penaltisCasa.isNotEmpty()) {
-                                    penaltisCasa.removeAt(penaltisCasa.lastIndex)
-                                }
-                            }
-                        )
-                        ControleCobrancas(
-                            nome = partida.timeVisitante,
-                            quantidade = penaltisVisitante.size,
-                            modifier = Modifier.weight(1f),
-                            onGol = { registrarPenalti(penaltisVisitante, true) },
-                            onPerdeu = { registrarPenalti(penaltisVisitante, false) },
-                            onDesfazer = {
-                                if (penaltisVisitante.isNotEmpty()) {
-                                    penaltisVisitante.removeAt(penaltisVisitante.lastIndex)
-                                }
-                            }
-                        )
-                    }
-                    TextButton(onClick = { modoPenaltis = false }) {
+                    if (modoPenaltis) {
                         Text(
-                            "VOLTAR AO JOGO",
+                            "DISPUTA DE PÊNALTIS",
+                            color = ProOrange,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            "Registre cada cobrança como gol ou perdida.",
                             color = ProLightBlue,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 10.sp
                         )
-                    }
-                } else {
-                    Text(
-                        "CONTROLE DO PLACAR",
-                        color = ProOrange,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // CONTROLES PRINCIPAIS: gols, cronômetro e zerar placar.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ControleGols(
-                            nome = partida.timeCasa,
-                            modifier = Modifier.weight(1f),
-                            onMais = { golsCasa++ },
-                            onMenos = { if (golsCasa > 0) golsCasa-- }
-                        )
-                        ControleGols(
-                            nome = partida.timeVisitante,
-                            modifier = Modifier.weight(1f),
-                            onMais = { golsVisitante++ },
-                            onMenos = { if (golsVisitante > 0) golsVisitante-- }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { cronometroAtivo = !cronometroAtivo },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (cronometroAtivo) {
-                                    Color(0xFFB83232)
-                                } else {
-                                    ProOrange
-                                }
-                            )
-                        ) {
-                            Text(if (cronometroAtivo) "PAUSAR" else "INICIAR")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                golsCasa = 0
-                                golsVisitante = 0
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("ZERAR PLACAR", color = ProWhite)
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            cronometroAtivo = false
-                            modoPenaltis = true
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF7A3E91)
-                        )
-                    ) {
-                        Text(
-                            "INICIAR DISPUTA DE PÊNALTIS",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    // DEMAIS OPÇÕES: só aparecem quando o painel é expandido.
-                    if (controlesExpandidos) {
-                        HorizontalDivider(
-                            color = ProLightBlue.copy(alpha = 0.3f),
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                "TRANSPARÊNCIA DO PAINEL",
-                                color = ProLightBlue,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                            ControleCobrancas(
+                                nome = partida.timeCasa,
+                                quantidade = penaltisCasa.size,
+                                modifier = Modifier.weight(1f),
+                                onGol = { registrarPenalti(penaltisCasa, true) },
+                                onPerdeu = { registrarPenalti(penaltisCasa, false) },
+                                onDesfazer = {
+                                    if (penaltisCasa.isNotEmpty()) {
+                                        penaltisCasa.removeAt(penaltisCasa.lastIndex)
+                                    }
+                                }
                             )
-                            Text(
-                                "${(transparenciaPainel * 100).roundToInt()}%",
-                                color = ProWhite,
-                                fontSize = 11.sp
+                            ControleCobrancas(
+                                nome = partida.timeVisitante,
+                                quantidade = penaltisVisitante.size,
+                                modifier = Modifier.weight(1f),
+                                onGol = { registrarPenalti(penaltisVisitante, true) },
+                                onPerdeu = { registrarPenalti(penaltisVisitante, false) },
+                                onDesfazer = {
+                                    if (penaltisVisitante.isNotEmpty()) {
+                                        penaltisVisitante.removeAt(penaltisVisitante.lastIndex)
+                                    }
+                                }
                             )
                         }
-                        Slider(
-                            value = transparenciaPainel,
-                            onValueChange = { transparenciaPainel = it },
-                            valueRange = 0.15f..1f,
-                            modifier = Modifier.fillMaxWidth()
+                        TextButton(onClick = { modoPenaltis = false }) {
+                            Text(
+                                "VOLTAR AO JOGO",
+                                color = ProLightBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            "CONTROLE DO PLACAR",
+                            color = ProOrange,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
 
+                        // CONTROLES PRINCIPAIS: gols, cronômetro e zerar placar.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ControleGols(
+                                nome = partida.timeCasa,
+                                modifier = Modifier.weight(1f),
+                                onMais = { golsCasa++ },
+                                onMenos = { if (golsCasa > 0) golsCasa-- }
+                            )
+                            ControleGols(
+                                nome = partida.timeVisitante,
+                                modifier = Modifier.weight(1f),
+                                onMais = { golsVisitante++ },
+                                onMenos = { if (golsVisitante > 0) golsVisitante-- }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
+                                onClick = { cronometroAtivo = !cronometroAtivo },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (cronometroAtivo) {
+                                        Color(0xFFB83232)
+                                    } else {
+                                        ProOrange
+                                    }
+                                )
+                            ) {
+                                Text(if (cronometroAtivo) "PAUSAR" else "INICIAR")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    golsCasa = 0
+                                    golsVisitante = 0
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("ZERAR PLACAR", color = ProWhite)
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                cronometroAtivo = false
+                                modoPenaltis = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7A3E91)
+                            )
+                        ) {
+                            Text(
+                                "INICIAR DISPUTA DE PÊNALTIS",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        // DEMAIS OPÇÕES: só aparecem quando o painel é expandido.
+                        if (controlesExpandidos) {
+                            HorizontalDivider(
+                                color = ProLightBlue.copy(alpha = 0.3f),
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "TRANSPARÊNCIA DO PAINEL",
+                                    color = ProLightBlue,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "${(transparenciaPainel * 100).roundToInt()}%",
+                                    color = ProWhite,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Slider(
+                                value = transparenciaPainel,
+                                onValueChange = { transparenciaPainel = it },
+                                valueRange = 0.15f..1f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        cronometroAtivo = false
+                                        segundos = 0
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("ZERAR TEMPO", fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        periodo = "1º TEMPO"
+                                        cronometroAtivo = false
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("1º TEMPO", color = ProWhite, fontSize = 11.sp)
+                                }
+                            }
+
+                            Text(
+                                "PERÍODO DA PARTIDA",
+                                color = ProLightBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    "1º TEMPO",
+                                    "2º TEMPO",
+                                    "ACRÉSCIMOS",
+                                    "PRORROGAÇÃO"
+                                ).forEach { opcao ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            periodo = opcao
+                                            cronometroAtivo = false
+                                        },
+                                        contentPadding = PaddingValues(
+                                            horizontal = 9.dp,
+                                            vertical = 5.dp
+                                        )
+                                    ) {
+                                        Text(
+                                            opcao,
+                                            color = if (periodo == opcao) ProOrange else ProWhite,
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "TAMANHO DO PLACAR",
+                                color = ProLightBlue,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    onClick = {
+                                        tamanhoPlacar =
+                                            (tamanhoPlacar - 0.1f).coerceAtLeast(0.6f)
+                                    }
+                                ) {
+                                    Text("−", color = ProWhite, fontSize = 20.sp)
+                                }
+                                Text(
+                                    "${(tamanhoPlacar * 100).roundToInt()}%",
+                                    color = ProWhite,
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        tamanhoPlacar =
+                                            (tamanhoPlacar + 0.1f).coerceAtMost(1.8f)
+                                    }
+                                ) {
+                                    Text("+", color = ProWhite, fontSize = 20.sp)
+                                }
+                            }
+                            Text(
+                                "Para mover, pressione e segure o placar.",
+                                color = ProLightBlue,
+                                fontSize = 9.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { cameraFrontal = !cameraFrontal },
+                                enabled = cameraPermission,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (cameraFrontal) {
+                                        "USAR CÂMERA TRASEIRA"
+                                    } else {
+                                        "USAR CÂMERA FRONTAL"
+                                    },
+                                    color = ProWhite
+                                )
+                            }
+
+                            OutlinedButton(
                                 onClick = {
                                     cronometroAtivo = false
                                     segundos = 0
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("ZERAR TEMPO", fontSize = 11.sp)
-                            }
-                            OutlinedButton(
-                                onClick = {
+                                    golsCasa = 0
+                                    golsVisitante = 0
+                                    penaltisCasa.clear()
+                                    penaltisVisitante.clear()
                                     periodo = "1º TEMPO"
+                                    modoPenaltis = false
+                                    tamanhoPlacar = 1f
+                                    deslocamentoX = 0f
+                                    deslocamentoY = 0f
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("ZERAR PARTIDA COMPLETA", color = ProLightBlue)
+                            }
+
+                            TextButton(
+                                onClick = {
                                     cronometroAtivo = false
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("1º TEMPO", color = ProWhite, fontSize = 11.sp)
-                            }
-                        }
-
-                        Text(
-                            "PERÍODO DA PARTIDA",
-                            color = ProLightBlue,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                "1º TEMPO",
-                                "2º TEMPO",
-                                "ACRÉSCIMOS",
-                                "PRORROGAÇÃO"
-                            ).forEach { opcao ->
-                                OutlinedButton(
-                                    onClick = {
-                                        periodo = opcao
-                                        cronometroAtivo = false
-                                    },
-                                    contentPadding = PaddingValues(
-                                        horizontal = 9.dp,
-                                        vertical = 5.dp
-                                    )
-                                ) {
-                                    Text(
-                                        opcao,
-                                        color = if (periodo == opcao) ProOrange else ProWhite,
-                                        fontSize = 9.sp
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "TAMANHO DO PLACAR",
-                            color = ProLightBlue,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(
-                                onClick = {
-                                    tamanhoPlacar =
-                                        (tamanhoPlacar - 0.1f).coerceAtLeast(0.6f)
+                                    onEncerrar()
                                 }
                             ) {
-                                Text("−", color = ProWhite, fontSize = 20.sp)
+                                Text(
+                                    "ENCERRAR PARTIDA",
+                                    color = Color(0xFFFF7777),
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            Text(
-                                "${(tamanhoPlacar * 100).roundToInt()}%",
-                                color = ProWhite,
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                                fontWeight = FontWeight.Bold
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    tamanhoPlacar =
-                                        (tamanhoPlacar + 0.1f).coerceAtMost(1.8f)
-                                }
-                            ) {
-                                Text("+", color = ProWhite, fontSize = 20.sp)
-                            }
-                        }
-                        Text(
-                            "Para mover, pressione e segure o placar.",
-                            color = ProLightBlue,
-                            fontSize = 9.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { cameraFrontal = !cameraFrontal },
-                            enabled = cameraPermission,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                if (cameraFrontal) {
-                                    "USAR CÂMERA TRASEIRA"
-                                } else {
-                                    "USAR CÂMERA FRONTAL"
-                                },
-                                color = ProWhite
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                cronometroAtivo = false
-                                segundos = 0
-                                golsCasa = 0
-                                golsVisitante = 0
-                                penaltisCasa.clear()
-                                penaltisVisitante.clear()
-                                periodo = "1º TEMPO"
-                                modoPenaltis = false
-                                tamanhoPlacar = 1f
-                                deslocamentoX = 0f
-                                deslocamentoY = 0f
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("ZERAR PARTIDA COMPLETA", color = ProLightBlue)
-                        }
-
-                        TextButton(
-                            onClick = {
-                                cronometroAtivo = false
-                                onEncerrar()
-                            }
-                        ) {
-                            Text(
-                                "ENCERRAR PARTIDA",
-                                color = Color(0xFFFF7777),
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }
-            }
             } else {
                 // Botão discreto para recuperar os controles quando o painel estiver oculto.
                 Button(
