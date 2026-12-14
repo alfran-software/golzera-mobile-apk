@@ -75,6 +75,7 @@ fun TelaPlacar(
     var deslocamentoY by remember { mutableFloatStateOf(0f) }
     var tamanhoPlacar by remember { mutableFloatStateOf(1f) }
     var controlesExpandidos by remember { mutableStateOf(false) }
+    var controlesOcultos by remember { mutableStateOf(false) }
     var transparenciaPainel by remember { mutableFloatStateOf(0.97f) }
 
     var cameraPermission by remember {
@@ -358,45 +359,64 @@ fun TelaPlacar(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // PAINEL DE CONTROLES — compacto por padrão; deslize para cima para expandir.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        ProNavy.copy(alpha = transparenciaPainel),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .verticalScroll(rememberScrollState())
-                    .padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Alça também permite expandir/recolher por toque.
-                TextButton(
-                    onClick = { controlesExpandidos = !controlesExpandidos },
+            // PAINEL DE CONTROLES — pode ser totalmente ocultado durante a transmissão.
+            if (!controlesOcultos) {
+                Column(
                     modifier = Modifier
-                        .height(28.dp)
-                        .pointerInput(Unit) {
-                            var deslocamento = 0f
-                            detectVerticalDragGestures(
-                                onVerticalDrag = { _, dragAmount ->
-                                    deslocamento += dragAmount
-                                },
-                                onDragEnd = {
-                                    if (deslocamento < -25f) controlesExpandidos = true
-                                    if (deslocamento > 25f) controlesExpandidos = false
-                                    deslocamento = 0f
-                                }
-                            )
-                        },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+                        .fillMaxWidth()
+                        .background(
+                            ProNavy.copy(alpha = transparenciaPainel),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        if (controlesExpandidos) "⌄ RECOLHER CONTROLES" else "⌃ MAIS CONTROLES",
-                        color = ProLightBlue,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    // Alça para expandir/recolher e comando para ocultar todo o painel.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        TextButton(
+                            onClick = { controlesExpandidos = !controlesExpandidos },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .pointerInput(Unit) {
+                                    var deslocamento = 0f
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { _, dragAmount ->
+                                            deslocamento += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            if (deslocamento < -25f) controlesExpandidos = true
+                                            if (deslocamento > 25f) controlesExpandidos = false
+                                            deslocamento = 0f
+                                        }
+                                    )
+                                },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                if (controlesExpandidos) "⌄ RECOLHER" else "⌃ MAIS CONTROLES",
+                                color = ProLightBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        TextButton(
+                            onClick = { controlesOcultos = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                "✕ OCULTAR",
+                                color = Color(0xFFFFB4A9),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
 
                 if (modoPenaltis) {
                     Text(
@@ -699,6 +719,27 @@ fun TelaPlacar(
                             )
                         }
                     }
+                }
+            }
+            } else {
+                // Botão discreto para recuperar os controles quando o painel estiver oculto.
+                Button(
+                    onClick = { controlesOcultos = false },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(6.dp)
+                        .height(38.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ProNavy.copy(alpha = 0.72f)
+                    )
+                ) {
+                    Text(
+                        "☰ CONTROLES",
+                        color = ProWhite,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
