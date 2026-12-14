@@ -86,6 +86,7 @@ fun TelaPlacar(
 
     var gravando by remember { mutableStateOf(false) }
     var mensagemGravacao by remember { mutableStateOf("") }
+    var mostrarFacebookLive by remember { mutableStateOf(false) }
 
     var cameraPermission by remember {
         mutableStateOf(
@@ -473,6 +474,22 @@ fun TelaPlacar(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Button(
+                            onClick = { mostrarFacebookLive = true },
+                            enabled = cameraPermission && audioPermission && !gravando,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("TRANSMITIR AO VIVO NO FACEBOOK", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -881,6 +898,15 @@ fun TelaPlacar(
                 }
             }
         }
+    }
+
+    if (mostrarFacebookLive) {
+        FacebookLiveDialog(
+            estado = estadoPlacarAtual,
+            controllerCameraLocal = controller,
+            lifecycleOwner = lifecycleOwner,
+            onDismiss = { mostrarFacebookLive = false }
+        )
     }
 }
 

@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
 
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
@@ -74,6 +74,9 @@ dependencies {
     implementation("androidx.compose.ui:ui:1.8.2")
     implementation("androidx.compose.ui:ui-tooling-preview:1.8.2")
     implementation("androidx.compose.material3:material3:1.3.2")
+
+    // Transmissão RTMP/RTMPS para Facebook Live com composição OpenGL do placar
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
 
     // CameraX
     implementation("androidx.camera:camera-camera2:1.4.2")
