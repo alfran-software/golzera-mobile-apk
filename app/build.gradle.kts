@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -78,6 +79,12 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
+
+    // Gravação de vídeo e áudio
+    implementation("androidx.camera:camera-video:1.4.2")
+
+    // Sobreposição gráfica nos quadros da câmera
+    implementation("androidx.camera:camera-effects:1.4.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.2")
 }
