@@ -5,11 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.view.SurfaceHolder
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -101,9 +97,13 @@ fun FacebookLiveDialog(
     )
 }
 
-/** Etapa 2: executa a transmissão. O encerramento libera o encoder e devolve a câmera ao CameraX. */
+/**
+ * Transmissão em segundo plano visual: NÃO é Dialog.
+ * O OpenGlView ocupa a área da câmera, mas fica atrás dos controles Compose,
+ * permitindo operar gols, cronômetro e demais comandos durante a live.
+ */
 @Composable
-fun FacebookStreamingDialog(
+fun FacebookStreamingSurface(
     estado: EstadoPlacar,
     serverUrl: String,
     streamKey: String,
@@ -114,9 +114,6 @@ fun FacebookStreamingDialog(
 ) {
     val context = LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var status by remember { mutableStateOf("Preparando transmissão…") }
-    var connected by remember { mutableStateOf(false) }
-    var connecting by remember { mutableStateOf(false) }
     var surfaceReady by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     var openGlView by remember { mutableStateOf<OpenGlView?>(null) }
@@ -131,36 +128,30 @@ fun FacebookStreamingDialog(
     val stream = remember {
         RtmpStream(context, object : ConnectChecker {
             override fun onConnectionStarted(url: String) {
-                mainHandler.post { connecting = true; status = "Conectando ao Facebook…" }
+                mainHandler.post { /* conexão em andamento */ }
             }
             override fun onConnectionSuccess() {
-                mainHandler.post { connected = true; connecting = false; status = "TRANSMISSÃO AO VIVO" }
+                mainHandler.post { /* transmissão conectada */ }
             }
             override fun onConnectionFailed(reason: String) {
-                mainHandler.post { connected = false; connecting = false; status = "Falha na conexão: $reason" }
+                mainHandler.post { onDismiss() }
             }
             override fun onDisconnect() {
-                mainHandler.post { connected = false; connecting = false; status = "Transmissão encerrada" }
+                mainHandler.post { /* encerrada */ }
             }
             override fun onAuthError() {
-                mainHandler.post { connected = false; connecting = false; status = "Chave recusada. Confira a chave do Facebook." }
+                mainHandler.post { onDismiss() }
             }
             override fun onAuthSuccess() {
-                mainHandler.post { status = "Autenticação aceita. Enviando vídeo…" }
+                mainHandler.post { /* autenticação aceita */ }
             }
             override fun onNewBitrate(bitrate: Long) { }
         })
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        permissionGranted = grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true
-        if (!permissionGranted) status = "Permita câmera e microfone para transmitir."
-    }
-
+    // A câmera local é liberada para o RootEncoder durante a live e restaurada
+    // automaticamente quando o usuário encerra a transmissão.
     DisposableEffect(stream) {
-        // Só toma posse da câmera depois que o usuário toca em Iniciar transmissão.
         controllerCameraLocal.unbind()
         onDispose {
             runCatching { if (stream.isStreaming) stream.stopStream() }
@@ -173,7 +164,7 @@ fun FacebookStreamingDialog(
     fun iniciarSePronto() {
         if (started || !surfaceReady || openGlView == null) return
         if (!permissionGranted) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            onDismiss()
             return
         }
         try {
@@ -191,10 +182,9 @@ fun FacebookStreamingDialog(
             val endpoint = serverUrl.trim().trimEnd('/') + "/" + streamKey.trim().trimStart('/')
             stream.startStream(endpoint)
             started = true
-            connecting = true
-            status = "Solicitando conexão ao Facebook…"
+            // O envio segue em segundo plano, mantendo os controles visíveis.
         } catch (e: Exception) {
-            status = "Não foi possível iniciar: ${e.message ?: "erro desconhecido"}"
+            onDismiss()
         }
     }
 
@@ -202,68 +192,28 @@ fun FacebookStreamingDialog(
         if (surfaceReady && !started) iniciarSePronto()
     }
     LaunchedEffect(estado, scoreFilter) {
-        scoreFilter?.let { filtro -> runCatching { filtro.setImage(motorGravacao.criarBitmapOverlay(estado, 720, 1280)) } }
+        scoreFilter?.let { filtro ->
+            runCatching { filtro.setImage(motorGravacao.criarBitmapOverlay(estado, 720, 1280)) }
+        }
     }
 
-    AlertDialog(
-        onDismissRequest = {
-            if (!stream.isStreaming && !connecting) onDismiss()
-        },
-        containerColor = FacebookNavy,
-        title = {
-            Column {
-                Text("FACEBOOK LIVE", color = Color.White, fontSize = 21.sp)
-                Text("VÍDEO VERTICAL 9:16 • PLACAR INTEGRADO", color = FacebookOrange, fontSize = 11.sp)
-            }
-        },
-        text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.fillMaxWidth().height(280.dp).background(Color.Black, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            OpenGlView(ctx).also { view ->
-                                openGlView = view
-                                view.holder.addCallback(object : SurfaceHolder.Callback {
-                                    override fun surfaceCreated(holder: SurfaceHolder) {
-                                        surfaceReady = true
-                                    }
-                                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { }
-                                    override fun surfaceDestroyed(holder: SurfaceHolder) {
-                                        surfaceReady = false
-                                        if (stream.isOnPreview && !stream.isStreaming) runCatching { stream.stopPreview() }
-                                    }
-                                })
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+    // O vídeo ocupa a área inteira, sem AlertDialog, janela ou caixa bloqueando
+    // os controles. Este composable deve ser inserido ANTES dos controles na Box.
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                OpenGlView(ctx).also { view ->
+                    view.isClickable = false
+                    view.isFocusable = false
+                    openGlView = view
+                    view.holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) { surfaceReady = true }
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { }
+                        override fun surfaceDestroyed(holder: SurfaceHolder) { surfaceReady = false }
+                    })
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(status, color = if (connected) Color(0xFF80E6A8) else FacebookLight, fontSize = 12.sp)
-                Text("O placar completo é desenhado no vídeo enviado ao Facebook.", color = FacebookLight, fontSize = 10.sp)
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    runCatching { if (stream.isStreaming) stream.stopStream() }
-                    runCatching { if (stream.isOnPreview) stream.stopPreview() }
-                    connected = false
-                    connecting = false
-                    status = "Transmissão encerrada."
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB83232))
-            ) { Text("ENCERRAR TRANSMISSÃO", color = Color.White) }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { if (!stream.isStreaming && !connecting) onDismiss() },
-                enabled = !stream.isStreaming && !connecting
-            ) { Text("FECHAR", color = FacebookLight) }
-        }
-    )
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }

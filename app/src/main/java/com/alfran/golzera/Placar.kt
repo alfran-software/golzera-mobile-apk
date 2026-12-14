@@ -292,6 +292,25 @@ fun TelaPlacar(
             }
         }
 
+        // SUPERFÍCIE DA TRANSMISSÃO: vídeo fica atrás dos controles.
+        if (mostrarFacebookStreaming) {
+            FacebookStreamingSurface(
+                estado = estadoPlacarAtual,
+                serverUrl = facebookUrl,
+                streamKey = facebookKey,
+                controllerCameraLocal = controller,
+                lifecycleOwner = lifecycleOwner,
+                motorGravacao = motorGravacao,
+                onDismiss = {
+                    mostrarFacebookStreaming = false
+                    transmitindoFacebook = false
+                    facebookConfigurado = false
+                    facebookKey = ""
+                    preferenciasFacebook.edit().remove("key").apply()
+                }
+            )
+        }
+
         // ÁREA DE PRODUÇÃO
         Column(
             modifier = Modifier
@@ -301,7 +320,7 @@ fun TelaPlacar(
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
 
-            // PLACAR ARRASTÁVEL
+        // PLACAR ARRASTÁVEL
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -492,8 +511,17 @@ fun TelaPlacar(
                         Button(
                             onClick = {
                                 when {
-                                    transmitindoFacebook -> { /* O painel de transmissão contém o comando de encerramento. */ }
-                                    facebookConfigurado -> mostrarFacebookStreaming = true
+                                    transmitindoFacebook -> {
+                                        mostrarFacebookStreaming = false
+                                        transmitindoFacebook = false
+                                        facebookConfigurado = false
+                                        facebookKey = ""
+                                        preferenciasFacebook.edit().remove("key").apply()
+                                    }
+                                    facebookConfigurado -> {
+                                        transmitindoFacebook = true
+                                        mostrarFacebookStreaming = true
+                                    }
                                     else -> mostrarFacebookLive = true
                                 }
                             },
@@ -936,24 +964,6 @@ fun TelaPlacar(
         )
     }
 
-    if (mostrarFacebookStreaming) {
-        FacebookStreamingDialog(
-            estado = estadoPlacarAtual,
-            serverUrl = facebookUrl,
-            streamKey = facebookKey,
-            controllerCameraLocal = controller,
-            lifecycleOwner = lifecycleOwner,
-            motorGravacao = motorGravacao,
-            onDismiss = {
-                mostrarFacebookStreaming = false
-                transmitindoFacebook = false
-                facebookConfigurado = false
-                facebookKey = ""
-                preferenciasFacebook.edit().remove("key").apply()
-            }
-        )
-        SideEffect { transmitindoFacebook = true }
-    }
 }
 
 private fun registrarPenalti(
