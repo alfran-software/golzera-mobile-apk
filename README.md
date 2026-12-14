@@ -25,3 +25,9 @@ Dependências externas são resolvidas pelo Maven Central, Google Maven e JitPac
 
 - Migração de `kotlinOptions.jvmTarget` para `kotlin.compilerOptions.jvmTarget` usando `JvmTarget.JVM_17`, conforme exigido pelo Kotlin Gradle Plugin 2.3.21.
 - A configuração Java continua em Java 17; nenhuma funcionalidade do aplicativo foi alterada.
+
+
+## Correção 1.0.8
+
+- Corrigido o pacote do `TextFilterRender` para `com.pedro.encoder.input.gl.render.filters.object`, conforme a organização dos filtros de objetos do RootEncoder 2.8.2.
+- Mantida a implementação do placar sobreposto no fluxo OpenGL da transmissão.
