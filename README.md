@@ -13,3 +13,9 @@ A saída é configurada em retrato 9:16 (720 × 1280), com áudio do microfone e
 Abra a pasta raiz no Android Studio, aguarde a sincronização do Gradle e execute `app` em um dispositivo Android 8.0 (API 26) ou superior. Para gerar um APK de teste, use **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
 
 Dependências externas são resolvidas pelo Maven Central, Google Maven e JitPack.
+
+
+## Correção de compilação 1.0.7
+
+- Kotlin Gradle Plugin e Compose Compiler alinhados em 2.3.21 para evitar incompatibilidade com kotlin-stdlib 2.3.21 resolvida pelas dependências.
+- Android Gradle Plugin mantido em 8.10.1 e Gradle CI em 8.11.1.
