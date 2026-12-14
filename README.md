@@ -19,3 +19,9 @@ Dependências externas são resolvidas pelo Maven Central, Google Maven e JitPac
 
 - Kotlin Gradle Plugin e Compose Compiler alinhados em 2.3.21 para evitar incompatibilidade com kotlin-stdlib 2.3.21 resolvida pelas dependências.
 - Android Gradle Plugin mantido em 8.10.1 e Gradle CI em 8.11.1.
+
+
+## Ajuste adicional de compilação
+
+- Migração de `kotlinOptions.jvmTarget` para `kotlin.compilerOptions.jvmTarget` usando `JvmTarget.JVM_17`, conforme exigido pelo Kotlin Gradle Plugin 2.3.21.
+- A configuração Java continua em Java 17; nenhuma funcionalidade do aplicativo foi alterada.
