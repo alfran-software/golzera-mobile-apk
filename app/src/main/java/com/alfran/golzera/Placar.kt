@@ -27,7 +27,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -56,6 +58,8 @@ fun TelaPlacar(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
+    val margemSuperiorPreviewPx = WindowInsets.statusBars.getTop(density) + with(density) { 8.dp.toPx() }
 
     var golsCasa by remember { mutableIntStateOf(0) }
     var golsVisitante by remember { mutableIntStateOf(0) }
@@ -238,7 +242,15 @@ fun TelaPlacar(
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { tamanho ->
+                        motorGravacao.atualizarTamanhoPreview(
+                            largura = tamanho.width,
+                            altura = tamanho.height,
+                            margemSuperiorPx = margemSuperiorPreviewPx
+                        )
+                    }
             )
         } else {
             Box(
@@ -300,10 +312,11 @@ fun TelaPlacar(
                         .graphicsLayer {
                             scaleX = tamanhoPlacar
                             scaleY = tamanhoPlacar
-                            // Durante a gravação, o placar é desenhado pelo OverlayEffect
-                            // no preview e no arquivo; a camada Compose fica invisível,
-                            // mas continua recebendo o gesto de arrastar.
-                            alpha = if (gravando) 0f else 1f
+                            // O OverlayEffect é aplicado somente ao vídeo gravado.
+                            // A camada Compose precisa continuar visível no celular
+                            // para que o operador veja e mova o placar durante a gravação.
+                            // Ela não é capturada pelo VideoCapture.
+                            alpha = 1f
                         }
                         .pointerInput(Unit) {
                             detectDragGesturesAfterLongPress(

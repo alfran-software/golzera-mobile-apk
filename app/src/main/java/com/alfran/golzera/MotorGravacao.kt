@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.os.Environment
 import android.os.Handler
@@ -11,6 +12,7 @@ import android.os.HandlerThread
 import android.provider.MediaStore
 import android.util.Log
 import androidx.camera.core.CameraEffect
+import androidx.camera.effects.Frame
 import androidx.camera.effects.OverlayEffect
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
@@ -25,19 +27,22 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.max
 
-/**
- * Gravação de vídeo do GOLZERA com o placar desenhado diretamente
- * nos quadros processados pelo CameraX.
- *
- * A interface Compose de controle não é capturada.
- */
+/** Grava a câmera com o placar desenhado no próprio quadro do vídeo. */
 class MotorGravacao(
     private val context: Context,
     private val controller: LifecycleCameraController
 ) : AutoCloseable {
 
+    private data class PreviewGeometry(
+        val width: Int = 0,
+        val height: Int = 0,
+        val topInsetPx: Float = 0f
+    )
+
     private val estadoAtual = AtomicReference(EstadoPlacar())
+    private val geometriaPreview = AtomicReference(PreviewGeometry())
     private val overlayAtivo = AtomicBoolean(false)
     private val gravacaoAtiva = AtomicBoolean(false)
 
@@ -47,8 +52,10 @@ class MotorGravacao(
     @Volatile
     private var recording: Recording? = null
 
+    // O efeito atua somente no vídeo gravado. A interface Compose continua
+    // mostrando seu próprio placar, sem duplicá-lo na pré-visualização.
     private val overlayEffect = OverlayEffect(
-        CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+        CameraEffect.VIDEO_CAPTURE,
         0,
         handler
     ) { erro ->
@@ -58,20 +65,25 @@ class MotorGravacao(
     init {
         overlayEffect.setOnDrawListener { frame ->
             if (overlayAtivo.get()) {
-                desenharPlacar(
-                    canvas = frame.overlayCanvas,
-                    largura = frame.size.width,
-                    altura = frame.size.height,
-                    estado = estadoAtual.get()
-                )
+                desenharPlacar(frame, estadoAtual.get())
             }
             true
         }
-
     }
 
     fun atualizarEstado(estado: EstadoPlacar) {
         estadoAtual.set(estado)
+    }
+
+    /** Dimensões reais do PreviewView, em pixels da tela. */
+    fun atualizarTamanhoPreview(largura: Int, altura: Int, margemSuperiorPx: Float) {
+        geometriaPreview.set(
+            PreviewGeometry(
+                width = largura.coerceAtLeast(1),
+                height = altura.coerceAtLeast(1),
+                topInsetPx = margemSuperiorPx.coerceAtLeast(0f)
+            )
+        )
     }
 
     fun estaGravando(): Boolean = gravacaoAtiva.get()
@@ -80,7 +92,7 @@ class MotorGravacao(
         aoIniciar: () -> Unit,
         aoFinalizar: (String?) -> Unit
     ) {
-        if (gravacaoAtiva.get()) return
+        if (gravacaoAtiva.get() || recording != null) return
 
         try {
             val nomeArquivo = "GOLZERA_" +
@@ -99,17 +111,12 @@ class MotorGravacao(
             val opcoes = MediaStoreOutputOptions.Builder(
                 context.contentResolver,
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            )
-                .setContentValues(valores)
-                .build()
+            ).setContentValues(valores).build()
 
-            // O CameraController precisa ter VIDEO_CAPTURE habilitado.
             controller.setEnabledUseCases(
                 CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE
             )
-            // O efeito é instalado somente quando o vídeo será gravado.
             controller.setEffects(setOf(overlayEffect))
-
             overlayAtivo.set(true)
 
             recording = controller.startRecording(
@@ -128,13 +135,14 @@ class MotorGravacao(
                         overlayAtivo.set(false)
                         recording = null
 
-                        // Volta ao uso normal da câmera depois de finalizar.
                         runCatching {
                             controller.setEffects(emptySet())
                             controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE)
                         }
 
-                        val resultado = if (evento.error == VideoRecordEvent.Finalize.ERROR_NONE) {
+                        val resultado = if (
+                            evento.error == VideoRecordEvent.Finalize.ERROR_NONE
+                        ) {
                             evento.outputResults.outputUri.toString()
                         } else {
                             Log.e(
@@ -165,33 +173,109 @@ class MotorGravacao(
         recording?.stop()
     }
 
-    private fun desenharPlacar(
-        canvas: Canvas,
-        largura: Int,
-        altura: Int,
-        estado: EstadoPlacar
-    ) {
-        if (largura <= 0 || altura <= 0) return
+    /**
+     * O Canvas do OverlayEffect está nas coordenadas do buffer da câmera,
+     * antes da rotação final. Primeiro convertemos para coordenadas do vídeo
+     * já orientado e depois aplicamos a transformação inversa no Canvas.
+     */
+    private fun desenharPlacar(frame: Frame, estado: EstadoPlacar) {
+        val canvas = frame.overlayCanvas
+        val crop = frame.cropRect
+        val rotation = ((frame.rotationDegrees % 360) + 360) % 360
+
+        if (crop.width() <= 0 || crop.height() <= 0) return
+        if (rotation !in listOf(0, 90, 180, 270)) return
+
+        val videoLargura = if (rotation == 90 || rotation == 270) {
+            crop.height().toFloat()
+        } else {
+            crop.width().toFloat()
+        }
+        val videoAltura = if (rotation == 90 || rotation == 270) {
+            crop.width().toFloat()
+        } else {
+            crop.height().toFloat()
+        }
+
+        val preview = geometriaPreview.get()
+        val previewLargura = preview.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val previewAltura = preview.height.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.heightPixels.coerceAtLeast(1)
+
+        // PreviewView usa FILL_CENTER: escala uniforme e recorta o excedente.
+        // Este fator converte pixels do vídeo para pixels vistos na tela.
+        val pixelsTelaPorPixelVideo = max(
+            previewLargura / videoLargura,
+            previewAltura / videoAltura
+        ).coerceAtLeast(0.0001f)
 
         val densidade = context.resources.displayMetrics.density
-        val larguraTela = context.resources.displayMetrics.widthPixels
-            .coerceAtLeast(1)
+        val escalaPlacar = estado.tamanhoPlacar.coerceIn(0.5f, 2f)
+        val larguraPlacar = 310f * densidade * escalaPlacar / pixelsTelaPorPixelVideo
+        val alturaPlacar = 104f * densidade * escalaPlacar / pixelsTelaPorPixelVideo
 
-        // Converte os deslocamentos medidos na tela para o tamanho do vídeo.
-        val fatorVideo = largura.toFloat() / larguraTela.toFloat()
-        val escala = fatorVideo * estado.tamanhoPlacar.coerceIn(0.5f, 2f)
+        val centroX = videoLargura / 2f +
+            estado.deslocamentoX / pixelsTelaPorPixelVideo
 
-        val larguraBase = 310f * densidade
-        val alturaBase = if (estado.modoPenaltis) 126f else 104f
-        val larguraPlacar = larguraBase * escala
-        val alturaPlacar = alturaBase * densidade * escala
+        val topoNaTela = preview.topInsetPx + 8f * densidade + estado.deslocamentoY
+        val centroYNaTela = topoNaTela + (104f * densidade * escalaPlacar) / 2f
+        val centroY = videoAltura / 2f +
+            (centroYNaTela - previewAltura / 2f) / pixelsTelaPorPixelVideo
 
-        val centroX = largura / 2f + estado.deslocamentoX * fatorVideo
-        val topo = 18f * densidade * fatorVideo +
-            estado.deslocamentoY * fatorVideo
+        canvas.save()
+        try {
+            // Mapeia as coordenadas do vídeo orientado para o buffer original.
+            when (rotation) {
+                0 -> canvas.translate(crop.left.toFloat(), crop.top.toFloat())
+                90 -> {
+                    canvas.translate(
+                        crop.left.toFloat(),
+                        (crop.top + crop.height()).toFloat()
+                    )
+                    canvas.rotate(-90f)
+                }
+                180 -> {
+                    canvas.translate(
+                        (crop.left + crop.width()).toFloat(),
+                        (crop.top + crop.height()).toFloat()
+                    )
+                    canvas.rotate(180f)
+                }
+                270 -> {
+                    canvas.translate(
+                        (crop.left + crop.width()).toFloat(),
+                        crop.top.toFloat()
+                    )
+                    canvas.rotate(90f)
+                }
+            }
 
-        val esquerda = centroX - larguraPlacar / 2f
-        val inferior = topo + alturaPlacar
+            desenharPlacarNoCanvas(
+                canvas = canvas,
+                centroX = centroX,
+                centroY = centroY,
+                largura = larguraPlacar,
+                altura = alturaPlacar,
+                estado = estado,
+                escala = densidade * escalaPlacar / pixelsTelaPorPixelVideo
+            )
+        } finally {
+            canvas.restore()
+        }
+    }
+
+    private fun desenharPlacarNoCanvas(
+        canvas: Canvas,
+        centroX: Float,
+        centroY: Float,
+        largura: Float,
+        altura: Float,
+        estado: EstadoPlacar,
+        escala: Float
+    ) {
+        val esquerda = centroX - largura / 2f
+        val topo = centroY - altura / 2f
 
         val fundo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(
@@ -201,11 +285,10 @@ class MotorGravacao(
             style = Paint.Style.FILL
         }
 
-        canvas.save()
         canvas.drawRoundRect(
-            RectF(esquerda, topo, esquerda + larguraPlacar, inferior),
-            12f * densidade * escala,
-            12f * densidade * escala,
+            RectF(esquerda, topo, esquerda + largura, topo + altura),
+            12f * escala,
+            12f * escala,
             fundo
         )
 
@@ -218,84 +301,64 @@ class MotorGravacao(
             )
         }
 
-        val centro = centroX
-        val topoTexto = topo + 20f * densidade * escala
-
         texto.color = android.graphics.Color.rgb(188, 203, 216)
-        texto.textSize = 10f * densidade * escala
+        texto.textSize = 10f * escala
         canvas.drawText(
-            estado.campeonato.ifBlank { "AMISTOSO" }.uppercase(),
-            centro,
-            topoTexto,
+            estado.campeonato.ifBlank { "AMISTOSO" }.uppercase().take(40),
+            centroX,
+            topo + 20f * escala,
             texto
         )
 
-        val linhaEquipes = topo + 53f * densidade * escala
-        val margemEquipe = 75f * densidade * escala
+        val linhaEquipes = topo + 53f * escala
+        val margemEquipe = 75f * escala
         val xCasa = esquerda + margemEquipe
-        val xVisitante = esquerda + larguraPlacar - margemEquipe
+        val xVisitante = esquerda + largura - margemEquipe
 
-        texto.textSize = 12f * densidade * escala
+        texto.textSize = 12f * escala
         texto.color = estado.corCasa.toArgb()
-        canvas.drawText(
-            estado.timeCasa.ifBlank { "EQUIPE CASA" }.take(18),
-            xCasa,
-            linhaEquipes,
-            texto
-        )
+        canvas.drawText(estado.timeCasa.ifBlank { "EQUIPE CASA" }.take(18), xCasa, linhaEquipes, texto)
 
         texto.color = estado.corVisitante.toArgb()
-        canvas.drawText(
-            estado.timeVisitante.ifBlank { "EQUIPE VISITANTE" }.take(18),
-            xVisitante,
-            linhaEquipes,
-            texto
-        )
+        canvas.drawText(estado.timeVisitante.ifBlank { "EQUIPE VISITANTE" }.take(18), xVisitante, linhaEquipes, texto)
 
         texto.color = android.graphics.Color.WHITE
-        texto.textSize = 30f * densidade * escala
+        texto.textSize = 30f * escala
         texto.typeface = android.graphics.Typeface.create(
             "sans-serif-black",
             android.graphics.Typeface.BOLD
         )
         canvas.drawText(
             "${estado.golsCasa} - ${estado.golsVisitante}",
-            centro,
-            topo + 57f * densidade * escala,
+            centroX,
+            topo + 57f * escala,
             texto
         )
 
         texto.color = android.graphics.Color.rgb(232, 97, 22)
-        texto.textSize = 10f * densidade * escala
+        texto.textSize = 10f * escala
         texto.typeface = android.graphics.Typeface.DEFAULT_BOLD
         canvas.drawText(
             if (estado.modoPenaltis) "PÊNALTIS" else estado.periodo,
-            centro,
-            topo + 75f * densidade * escala,
+            centroX,
+            topo + 75f * escala,
             texto
         )
 
         if (!estado.modoPenaltis) {
             texto.color = android.graphics.Color.WHITE
-            texto.textSize = 17f * densidade * escala
-            canvas.drawText(
-                estado.tempoFormatado,
-                centro,
-                topo + 96f * densidade * escala,
-                texto
-            )
+            texto.textSize = 17f * escala
+            canvas.drawText(estado.tempoFormatado, centroX, topo + 96f * escala, texto)
         } else {
             desenharPenaltis(
                 canvas,
                 xCasa,
                 xVisitante,
-                topo + 100f * densidade * escala,
+                topo + 100f * escala,
                 estado,
-                densidade * escala
+                escala
             )
         }
-
-        canvas.restore()
     }
 
     private fun desenharPenaltis(
@@ -307,9 +370,7 @@ class MotorGravacao(
         escala: Float
     ) {
         val raio = 5f * escala
-        val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
         for (i in 0 until 5) {
             val deslocamento = (i - 2) * 13f * escala
